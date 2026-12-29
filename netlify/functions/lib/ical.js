@@ -39,6 +39,34 @@ export function toReservations(text, platform) {
   return out
 }
 
+// Every night the feed says is taken, as dates only: real reservations (including
+// unanswered requests) and blocked dates, kept apart.
+export function toNights(text, platform) {
+  const reserved = new Set()
+  const blocked = new Set()
+  for (const r of toReservations(text, platform)) addNights(reserved, r.checkIn, r.checkOut)
+  for (const ev of parseIcal(text)) {
+    if (/^reserved\b/i.test((ev.SUMMARY || '').trim()) || /^cancelled$/i.test(ev.STATUS || '')) continue
+    const from = toDate(ev.DTSTART)
+    let to = toDate(ev.DTEND)
+    if (!from || !to) continue
+    // VRBO ends a block on its last blocked night; Airbnb ends it the day after.
+    if (platform === 'VRBO') to = nextDay(to)
+    // Airbnb closes everything beyond its one-year booking window. That isn't a booking.
+    if (Date.parse(to) - Date.parse(from) > 300 * 86400000) continue
+    addNights(blocked, from, to)
+  }
+  return { reserved: [...reserved], blocked: [...blocked] }
+}
+
+function addNights(set, from, to) {
+  for (let d = from; d < to; d = nextDay(d)) set.add(d)
+}
+
+function nextDay(date) {
+  return new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10)
+}
+
 function toDate(value) {
   const m = (value || '').match(/^(\d{4})(\d{2})(\d{2})/)
   return m ? `${m[1]}-${m[2]}-${m[3]}` : ''

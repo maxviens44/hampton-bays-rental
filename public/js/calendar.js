@@ -10,15 +10,42 @@
 const STORAGE_KEY = 'sth_calendar_data';
 let _availabilityBooked = null;
 let _filePrices = null;
+let _openDates = [];
+let _syncStarted = null;
+const _rendered = {}; // containerId -> isAdmin
+
+// Dates taken on Airbnb and VRBO, added on top of /availability.json.
+// "open" in /availability.json reopens dates a platform still blocks, never reserved ones.
+function loadSyncedDates() {
+  if (!_syncStarted) {
+    _syncStarted = fetch('/.netlify/functions/public-availability')
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(({ reserved, blocked }) => {
+        const taken = [...reserved, ...blocked.filter(k => !_openDates.includes(k))];
+        _availabilityBooked = [...new Set([...(_availabilityBooked || []), ...taken])];
+        Object.entries(_rendered).forEach(([id, isAdmin]) => renderCalendar(id, isAdmin));
+      })
+      .catch(() => {});
+  }
+  // Wait briefly so taken dates don't flash as open; a slow reply re-renders when it lands.
+  return Promise.race([_syncStarted, new Promise(done => setTimeout(done, 2500))]);
+}
 
 async function loadAvailability() {
+  await loadFiles();
+  await loadSyncedDates();
+}
+
+async function loadFiles() {
   if (_availabilityBooked !== null && _filePrices !== null) return;
   try {
     const [availRes, pricesRes] = await Promise.all([
       fetch('/availability.json'),
       fetch('/prices.json')
     ]);
-    _availabilityBooked = (await availRes.json()).booked || [];
+    const avail = await availRes.json();
+    _availabilityBooked = avail.booked || [];
+    _openDates = avail.open || [];
     _filePrices = (await pricesRes.json()).prices || {};
   } catch {
     _availabilityBooked = _availabilityBooked || [];
@@ -85,6 +112,7 @@ async function renderCalendar(containerId, isAdmin = false) {
   await loadAvailability();
   const container = document.getElementById(containerId);
   if (!container) return;
+  _rendered[containerId] = isAdmin;
 
   if (calendarOffsets[containerId] === undefined) calendarOffsets[containerId] = 0;
   const offset = calendarOffsets[containerId];
