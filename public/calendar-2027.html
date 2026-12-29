@@ -64,6 +64,7 @@
   .day.free{background:#fafbfc;border-color:var(--line);color:var(--muted)}
   .day .num{font-weight:600}
   .day.booked{color:#fff;font-weight:600}
+  .day.pending{color:#9f1239;background-image:repeating-linear-gradient(45deg,transparent 0 5px,rgba(255,255,255,.55) 5px 10px)!important}
   .day.turn{color:#fff;font-weight:600}
   .day.today{outline:2px solid var(--accent);outline-offset:1px}
   .day.booked,.day.turn{cursor:pointer}
@@ -137,6 +138,7 @@
     <div class="legend">
       <span><i class="dot" style="background:var(--airbnb)"></i>Airbnb</span>
       <span><i class="dot" style="background:var(--vrbo)"></i>VRBO</span>
+      <span><i class="dot" style="background:repeating-linear-gradient(45deg,#ffb3b5 0 3px,#ffe1e2 3px 6px)"></i>Airbnb pending?</span>
       <span><i class="dot" style="background:var(--direct)"></i>Direct</span>
       <span><i class="dot" style="background:var(--other)"></i>Other</span>
       <span><i class="dot" style="background:#fafbfc;border:1px solid var(--line)"></i>Available</span>
@@ -163,6 +165,7 @@
 <script>
 (function(){
   const PLAT = {Airbnb:"#ff5a5f", VRBO:"#3b5bdb", Direct:"#16a34a", Other:"#6b7280"};
+  const PENDING = "#ffb3b5";
   const YEAR = 2027;
   const RANGE_START = new Date(YEAR + "-01-01T00:00:00");
   const RANGE_END   = new Date((YEAR+1) + "-01-01T00:00:00"); // exclusive
@@ -303,7 +306,7 @@
     const map = {};
     for(const b of list){
       const plat = platClass(b.platform);
-      const info = { color: PLAT[plat], name: b.name || "Unnamed guest", platform: b.platform || plat };
+      const info = { color: b.pending ? PENDING : PLAT[plat], name: b.name || "Unnamed guest", platform: (b.platform || plat) + (b.pending ? " · Pending?" : ""), pending: b.pending };
       let d = new Date(b.checkIn+"T00:00:00");
       const end = new Date(b.checkOut+"T00:00:00");
       while(d < end){
@@ -335,7 +338,7 @@
       bookedInMonth++;
       const dateLabel = `${label.split(" ")[0]} ${n}, ${year}`;
       const tip = escAttr(tipData(dateLabel, c));
-      if(c.length===1){ cells += `<div class="day booked${isToday}" style="background:${c[0].color}" data-tip="${tip}"><span class="num">${n}</span></div>`; }
+      if(c.length===1){ cells += `<div class="day booked${c[0].pending?" pending":""}${isToday}" style="background:${c[0].color}" data-tip="${tip}"><span class="num">${n}</span></div>`; }
       else { cells += `<div class="day turn${isToday}" style="background:linear-gradient(135deg,${c[0].color} 0 50%,${c[1].color} 50% 100%)" data-tip="${tip}"><span class="num">${n}</span></div>`; }
     }
     const emptyClass = bookedInMonth ? "" : " empty-month";
@@ -346,12 +349,14 @@
     const list = allEntries.filter(inRange)
       .sort((a,b)=> (a.checkIn||"").localeCompare(b.checkIn||""));
 
-    // stats
-    const totalNights = list.reduce((s,b)=> s + (Number(b.nights)|| 0), 0);
-    const totalRev = list.reduce((s,b)=> s + parseMoney(b.payout), 0);
+    // stats (confirmed stays only)
+    const sure = list.filter(b=>!b.pending);
+    const pendingCount = list.length - sure.length;
+    const totalNights = sure.reduce((s,b)=> s + (Number(b.nights)|| 0), 0);
+    const totalRev = sure.reduce((s,b)=> s + parseMoney(b.payout), 0);
     // synced stays have no payout, so leave them out of the average
-    const paidNights = list.reduce((s,b)=> s + (parseMoney(b.payout) ? Number(b.nights)||0 : 0), 0);
-    document.getElementById('s-bookings').textContent = list.length;
+    const paidNights = sure.reduce((s,b)=> s + (parseMoney(b.payout) ? Number(b.nights)||0 : 0), 0);
+    document.getElementById('s-bookings').textContent = sure.length;
     document.getElementById('s-nights').textContent = totalNights;
     document.getElementById('s-revenue').textContent = money(totalRev);
     document.getElementById('s-avg').textContent = paidNights ? money(totalRev/paidNights) : "—";
@@ -390,7 +395,7 @@
     warn.textContent = bad.map(f=>`${f.platform} calendar ${f.error}.`).join(" ") + " Showing CRM entries only for " + bad.map(f=>f.platform).join(" and ") + ".";
 
     document.getElementById('footnote').textContent =
-      `Live from Guest CRM, Airbnb and VRBO · ${list.length} booking${list.length===1?"":"s"} in 2027. ` +
+      `Live from Guest CRM, Airbnb and VRBO · ${sure.length} booking${sure.length===1?"":"s"}${pendingCount?` and ${pendingCount} pending`:""} in 2027. ` +
       `Auto-refreshes every 30s. Internal document — contains guest records.`;
   }
 

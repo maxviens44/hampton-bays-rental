@@ -1,6 +1,7 @@
 // Combines guest CRM entries with Airbnb/VRBO reservations from the calendar feeds.
 // Direct (and Other) entries pass through untouched. When a reservation matches a CRM
 // entry on the same platform, the CRM entry's guest details stay and the feed's dates win.
+// A stay entered in the CRM counts as confirmed, so only unmatched ones can be pending.
 (function (root) {
   function mergeBookings(entries, feeds, today) {
     const out = entries.map(e => ({ ...e }));
@@ -22,7 +23,7 @@
           e.syncNote = `Dates updated from ${feed.platform} (CRM says ${e.checkIn} to ${e.checkOut})`;
           Object.assign(e, { checkIn: r.checkIn, checkOut: r.checkOut, nights: r.nights, name: e.name || r.name });
         } else {
-          out.push({ ...r, name: r.name || `${feed.platform} guest`, syncNote: `Synced from ${feed.platform}` });
+          out.push({ ...r, name: r.name || `${feed.platform} guest`, syncNote: r.pending ? 'Pending? Looks like a request not yet accepted on Airbnb' : `Synced from ${feed.platform}` });
         }
       }
       // Feeds drop past stays, so only an upcoming one that is missing is worth a look.

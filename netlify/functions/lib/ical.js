@@ -30,7 +30,10 @@ export function toReservations(text, platform) {
       checkIn,
       checkOut,
       nights: Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86400000),
-      name: summary.replace(/^reserved\s*[-–:]?\s*/i, '').trim()
+      name: summary.replace(/^reserved\s*[-–:]?\s*/i, '').trim(),
+      // Airbnb labels unanswered booking requests "Reserved" too. The only visible
+      // difference is that they lack the guest's phone digits. Observed, not documented.
+      pending: platform === 'Airbnb' && !/Last 4 Digits\)?:\s*\d/i.test(ev.DESCRIPTION || '')
     })
   }
   return out
